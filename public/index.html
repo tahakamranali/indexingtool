@@ -16,6 +16,11 @@
       }
       * { box-sizing: border-box; }
       body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at 15% 0, #1d3454 0, #101727 48rem); }
+      .login-screen { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 24px; background: #101727; }
+      .login-screen[hidden] { display: none; }
+      .login-card { width: min(420px, 100%); }
+      .login-card h1 { font-size: clamp(1.8rem, 8vw, 2.8rem); }
+      .login-error { color: #ff9a9a; }
       main { width: min(760px, calc(100% - 32px)); margin: 0 auto; padding: 64px 0; }
       .eyebrow { color: #80b7ff; font-size: .78rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
       h1 { margin: 10px 0 8px; font-size: clamp(2rem, 6vw, 3.2rem); letter-spacing: -.045em; }
@@ -39,16 +44,26 @@
     </style>
   </head>
   <body>
-    <main>
+    <section class="login-screen" id="login-screen">
+      <form class="card login-card" id="login-form">
+        <div class="eyebrow">Private access</div>
+        <h1>Sign in</h1>
+        <p class="intro">Enter the username and password configured for this dashboard.</p>
+        <label for="login-username">Username</label>
+        <input id="login-username" type="text" autocomplete="username" required>
+        <label for="login-password">Password</label>
+        <input id="login-password" type="password" autocomplete="current-password" required>
+        <button id="login-button" type="submit">Sign in</button>
+        <p class="login-error" id="login-error" role="alert"></p>
+      </form>
+    </section>
+
+    <main id="dashboard" hidden>
       <div class="eyebrow">Search tools</div>
       <h1>Indexing Desk</h1>
       <p class="intro">Submit eligible pages to Google or Bing. Credentials stay on the server and are never sent back to this page.</p>
 
       <form class="card" id="submit-form">
-        <label for="password">Dashboard password</label>
-        <input id="password" type="password" autocomplete="current-password" required>
-        <p class="hint">Your password is used only for this request and is not saved in the browser.</p>
-
         <div class="grid">
           <div>
             <label for="provider">Search provider</label>
@@ -88,6 +103,13 @@
       </form>
     </main>
     <script>
+      const loginScreen = document.querySelector("#login-screen");
+      const loginForm = document.querySelector("#login-form");
+      const loginUsername = document.querySelector("#login-username");
+      const loginPassword = document.querySelector("#login-password");
+      const loginButton = document.querySelector("#login-button");
+      const loginError = document.querySelector("#login-error");
+      const dashboard = document.querySelector("#dashboard");
       const form = document.querySelector("#submit-form");
       const provider = document.querySelector("#provider");
       const source = document.querySelector("#source");
@@ -98,6 +120,36 @@
       const status = document.querySelector("#status");
       const results = document.querySelector("#results");
       const button = document.querySelector("#submit-button");
+      let authenticatedUsername = "";
+      let authenticatedPassword = "";
+
+      loginForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        loginButton.disabled = true;
+        loginError.textContent = "";
+        try {
+          const response = await fetch("/api/login", {
+            method: "POST",
+            headers: {
+              "x-app-username": loginUsername.value,
+              "x-app-password": loginPassword.value
+            }
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || "Sign-in failed.");
+          authenticatedUsername = loginUsername.value;
+          authenticatedPassword = loginPassword.value;
+          loginPassword.value = "";
+          loginScreen.hidden = true;
+          dashboard.hidden = false;
+          loginUsername.value = "";
+        } catch (error) {
+          loginError.textContent = error.message || "Sign-in failed.";
+          loginPassword.value = "";
+        } finally {
+          loginButton.disabled = false;
+        }
+      });
 
       function updateFields() {
         manualFields.hidden = source.value !== "manual";
@@ -114,7 +166,6 @@
         button.disabled = true;
         status.textContent = "Submitting…";
         results.replaceChildren();
-        const passwordInput = document.querySelector("#password");
         const payload = {
           provider: provider.value,
           source: source.value,
@@ -126,7 +177,8 @@
             method: "POST",
             headers: {
               "Content-Type": "application/json",
-              "x-app-password": passwordInput.value
+              "x-app-username": authenticatedUsername,
+              "x-app-password": authenticatedPassword
             },
             body: JSON.stringify(payload)
           });
@@ -142,7 +194,6 @@
         } catch (error) {
           status.textContent = error.message || "Request failed.";
         } finally {
-          passwordInput.value = "";
           button.disabled = false;
         }
       });

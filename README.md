@@ -67,12 +67,13 @@ The process reports each result and exits with a non-zero status if submission f
 
 This repository includes a password-protected web dashboard. Import the repository into Vercel and add these environment variables in **Project Settings → Environment Variables**:
 
+- `APP_USERNAME`: the username for dashboard sign-in
 - `APP_PASSWORD`: a strong, unique password for the dashboard
 - `GOOGLE_SERVICE_ACCOUNT_JSON`: required for Google submissions
 - `BING_WEBMASTER_API_KEY` and `BING_SITE_URL`: required for Bing submissions
 - `SUPABASE_URL` and `SUPABASE_KEY`: required only when using Supabase as the URL source
 - `SUPABASE_TABLE`, `SUPABASE_URL_COLUMN`, and `SUPABASE_SCHEMA`: optional; default to `urls`, `url`, and `public`
 
-Deploy after saving the variables. Open the Vercel URL and enter `APP_PASSWORD` in the dashboard. The password is checked by the server and is not saved in the browser. The service credentials stay in Vercel environment variables. Do not use a Supabase `service_role` key; grant only the needed read access through Row Level Security.
+Deploy after saving the variables. Open the Vercel URL and enter `APP_USERNAME` and `APP_PASSWORD` on the sign-in page. Credentials are checked by the server and are not saved in browser storage. The service credentials stay in Vercel environment variables. Do not use a Supabase `service_role` key; grant only the needed read access through Row Level Security.
 
 The dashboard submits up to 100 URLs per request; Google requests run in small concurrent groups, while Bing uses its batch endpoint.

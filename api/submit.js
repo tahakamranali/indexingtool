@@ -75,11 +75,18 @@ async function handler(req, res) {
   }
 
   const appPassword = process.env.APP_PASSWORD;
+  const appUsername = process.env.APP_USERNAME;
+  if (!appUsername) {
+    return sendJson(res, 503, { error: "The dashboard username is not configured." });
+  }
   if (!appPassword) {
     return sendJson(res, 503, { error: "The dashboard access password is not configured." });
   }
-  if (!isAuthorized(req.headers["x-app-password"], appPassword)) {
-    return sendJson(res, 401, { error: "Incorrect dashboard password." });
+  if (
+    !isAuthorized(req.headers["x-app-username"], appUsername) ||
+    !isAuthorized(req.headers["x-app-password"], appPassword)
+  ) {
+    return sendJson(res, 401, { error: "Incorrect dashboard username or password." });
   }
 
   const body =

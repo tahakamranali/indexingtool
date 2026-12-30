@@ -5,6 +5,7 @@ const { loadSupabaseUrls } = require("../src/supabase");
 const { parseUrls } = require("../src/urls");
 const { submitUrls } = require("../src/submit");
 const webHandler = require("../api/submit");
+const loginHandler = require("../api/login");
 
 test("parses URLs while ignoring blank lines, comments, and duplicates", () => {
   assert.deepEqual(
@@ -139,8 +140,10 @@ test("rejects unsafe Supabase table identifiers and hides key on network errors"
   );
 });
 
-test("protects the hosted submission endpoint with the dashboard password", async () => {
+test("protects the hosted submission endpoint with dashboard credentials", async () => {
+  const originalUsername = process.env.APP_USERNAME;
   const originalPassword = process.env.APP_PASSWORD;
+  process.env.APP_USERNAME = "dashboard-user";
   process.env.APP_PASSWORD = "strong-dashboard-password";
   const response = {
     headers: {},
@@ -159,13 +162,69 @@ test("protects the hosted submission endpoint with the dashboard password", asyn
 
   try {
     await webHandler(
-      { method: "POST", headers: { "x-app-password": "wrong" }, body: {} },
+      {
+        method: "POST",
+        headers: { "x-app-username": "wrong", "x-app-password": "wrong" },
+        body: {},
+      },
       response
     );
     assert.equal(response.statusCode, 401);
-    assert.deepEqual(response.body, { error: "Incorrect dashboard password." });
+    assert.deepEqual(response.body, { error: "Incorrect dashboard username or password." });
     assert.equal(response.headers["Cache-Control"], "no-store");
   } finally {
+    if (originalUsername === undefined) {
+      delete process.env.APP_USERNAME;
+    } else {
+      process.env.APP_USERNAME = originalUsername;
+    }
+    if (originalPassword === undefined) {
+      delete process.env.APP_PASSWORD;
+    } else {
+      process.env.APP_PASSWORD = originalPassword;
+    }
+  }
+});
+
+test("validates dashboard username and password through the login endpoint", async () => {
+  const originalUsername = process.env.APP_USERNAME;
+  const originalPassword = process.env.APP_PASSWORD;
+  process.env.APP_USERNAME = "dashboard-user";
+  process.env.APP_PASSWORD = "strong-dashboard-password";
+  const response = {
+    headers: {},
+    setHeader(name, value) {
+      this.headers[name] = value;
+    },
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(body) {
+      this.body = body;
+      return this;
+    },
+  };
+
+  try {
+    await loginHandler(
+      {
+        method: "POST",
+        headers: {
+          "x-app-username": "dashboard-user",
+          "x-app-password": "strong-dashboard-password",
+        },
+      },
+      response
+    );
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(response.body, { authenticated: true });
+  } finally {
+    if (originalUsername === undefined) {
+      delete process.env.APP_USERNAME;
+    } else {
+      process.env.APP_USERNAME = originalUsername;
+    }
     if (originalPassword === undefined) {
       delete process.env.APP_PASSWORD;
     } else {
