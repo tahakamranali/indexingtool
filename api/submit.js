@@ -1,20 +1,7 @@
-const { timingSafeEqual } = require("node:crypto");
 const { google } = require("googleapis");
 const { submitBingUrls } = require("../src/bing");
 const { loadSupabaseUrls } = require("../src/supabase");
 const { parseUrls } = require("../src/urls");
-
-function isAuthorized(supplied, expected) {
-  if (typeof supplied !== "string" || !expected) {
-    return false;
-  }
-  const suppliedBuffer = Buffer.from(supplied);
-  const expectedBuffer = Buffer.from(expected);
-  return (
-    suppliedBuffer.length === expectedBuffer.length &&
-    timingSafeEqual(suppliedBuffer, expectedBuffer)
-  );
-}
 
 function sendJson(res, status, body) {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -72,21 +59,6 @@ async function handler(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     return sendJson(res, 405, { error: "Use POST for submissions." });
-  }
-
-  const appPassword = process.env.APP_PASSWORD;
-  const appUsername = process.env.APP_USERNAME;
-  if (!appUsername) {
-    return sendJson(res, 503, { error: "The dashboard username is not configured." });
-  }
-  if (!appPassword) {
-    return sendJson(res, 503, { error: "The dashboard access password is not configured." });
-  }
-  if (
-    !isAuthorized(req.headers["x-app-username"], appUsername) ||
-    !isAuthorized(req.headers["x-app-password"], appPassword)
-  ) {
-    return sendJson(res, 401, { error: "Incorrect dashboard username or password." });
   }
 
   const body =
@@ -168,4 +140,3 @@ async function handler(req, res) {
 }
 
 module.exports = handler;
-module.exports.isAuthorized = isAuthorized;
