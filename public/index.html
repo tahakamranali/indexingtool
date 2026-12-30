@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101727">
+    <title>Indexing Desk</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: #101727;
+        color: #edf2ff;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at 15% 0, #1d3454 0, #101727 48rem); }
+      main { width: min(760px, calc(100% - 32px)); margin: 0 auto; padding: 64px 0; }
+      .eyebrow { color: #80b7ff; font-size: .78rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+      h1 { margin: 10px 0 8px; font-size: clamp(2rem, 6vw, 3.2rem); letter-spacing: -.045em; }
+      .intro, .hint { color: #aab8cf; line-height: 1.6; }
+      .card { margin-top: 30px; padding: 26px; border: 1px solid #293953; border-radius: 18px; background: #151f31eF; box-shadow: 0 24px 70px #0003; }
+      label { display: block; margin: 18px 0 8px; color: #dce6f8; font-size: .9rem; font-weight: 650; }
+      input, select, textarea { width: 100%; padding: 12px 13px; border: 1px solid #344661; border-radius: 9px; background: #0e1726; color: #f3f6fc; font: inherit; }
+      input:focus, select:focus, textarea:focus { outline: 2px solid #65a7ff; outline-offset: 1px; }
+      textarea { min-height: 190px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .9rem; line-height: 1.55; }
+      .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+      .hint { margin: 8px 0 0; font-size: .82rem; }
+      button { margin-top: 22px; padding: 12px 18px; border: 0; border-radius: 9px; background: #367ff4; color: white; font: inherit; font-weight: 700; cursor: pointer; }
+      button:hover { background: #5794ff; }
+      button:disabled { opacity: .6; cursor: wait; }
+      #status { min-height: 1.5em; margin: 20px 0 0; color: #b8c8df; }
+      #results { margin: 10px 0 0; padding: 0; list-style: none; }
+      #results li { padding: 10px 0; border-top: 1px solid #293953; overflow-wrap: anywhere; font-size: .88rem; }
+      .ok { color: #73dfad; } .failed { color: #ff9a9a; }
+      [hidden] { display: none !important; }
+      @media (max-width: 560px) { main { padding: 38px 0; } .card { padding: 19px; } .grid { grid-template-columns: 1fr; gap: 0; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="eyebrow">Search tools</div>
+      <h1>Indexing Desk</h1>
+      <p class="intro">Submit eligible pages to Google or Bing. Credentials stay on the server and are never sent back to this page.</p>
+
+      <form class="card" id="submit-form">
+        <label for="password">Dashboard password</label>
+        <input id="password" type="password" autocomplete="current-password" required>
+        <p class="hint">Your password is used only for this request and is not saved in the browser.</p>
+
+        <div class="grid">
+          <div>
+            <label for="provider">Search provider</label>
+            <select id="provider">
+              <option value="google">Google Indexing API</option>
+              <option value="bing">Bing Webmaster Tools</option>
+            </select>
+          </div>
+          <div>
+            <label for="source">URL source</label>
+            <select id="source">
+              <option value="manual">Paste URLs</option>
+              <option value="supabase">Supabase table</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="manual-fields">
+          <label for="urls">URLs (one per line)</label>
+          <textarea id="urls" placeholder="https://example.com/eligible-page"></textarea>
+          <p class="hint">Up to 100 URLs per request. Blank lines and duplicates are ignored.</p>
+        </div>
+
+        <div id="google-fields">
+          <label for="notification-type">Google notification</label>
+          <select id="notification-type">
+            <option value="URL_UPDATED">URL_UPDATED</option>
+            <option value="URL_DELETED">URL_DELETED</option>
+          </select>
+        </div>
+
+        <p class="hint" id="supabase-hint" hidden>URLs are read from your server-configured Supabase table.</p>
+        <p class="hint" id="bing-hint" hidden>Bing uses the site configured in your server environment.</p>
+        <button id="submit-button" type="submit">Submit URLs</button>
+        <p id="status" role="status" aria-live="polite"></p>
+        <ul id="results"></ul>
+      </form>
+    </main>
+    <script>
+      const form = document.querySelector("#submit-form");
+      const provider = document.querySelector("#provider");
+      const source = document.querySelector("#source");
+      const manualFields = document.querySelector("#manual-fields");
+      const googleFields = document.querySelector("#google-fields");
+      const supabaseHint = document.querySelector("#supabase-hint");
+      const bingHint = document.querySelector("#bing-hint");
+      const status = document.querySelector("#status");
+      const results = document.querySelector("#results");
+      const button = document.querySelector("#submit-button");
+
+      function updateFields() {
+        manualFields.hidden = source.value !== "manual";
+        googleFields.hidden = provider.value !== "google";
+        supabaseHint.hidden = source.value !== "supabase";
+        bingHint.hidden = provider.value !== "bing";
+      }
+      provider.addEventListener("change", updateFields);
+      source.addEventListener("change", updateFields);
+      updateFields();
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        button.disabled = true;
+        status.textContent = "Submitting…";
+        results.replaceChildren();
+        const passwordInput = document.querySelector("#password");
+        const payload = {
+          provider: provider.value,
+          source: source.value,
+          urls: document.querySelector("#urls").value,
+          notificationType: document.querySelector("#notification-type").value
+        };
+        try {
+          const response = await fetch("/api/submit", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-app-password": passwordInput.value
+            },
+            body: JSON.stringify(payload)
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || "Submission failed.");
+          status.textContent = `${data.submitted} of ${data.total} URL(s) submitted.`;
+          for (const result of data.results) {
+            const item = document.createElement("li");
+            item.className = result.success ? "ok" : "failed";
+            item.textContent = `${result.success ? "Submitted" : "Failed"}: ${result.url}${result.error ? ` — ${result.error}` : ""}`;
+            results.append(item);
+          }
+        } catch (error) {
+          status.textContent = error.message || "Request failed.";
+        } finally {
+          passwordInput.value = "";
+          button.disabled = false;
+        }
+      });
+    </script>
+  </body>
+</html>

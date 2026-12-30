@@ -4,6 +4,7 @@ const { submitBingUrls } = require("../src/bing");
 const { loadSupabaseUrls } = require("../src/supabase");
 const { parseUrls } = require("../src/urls");
 const { submitUrls } = require("../src/submit");
+const webHandler = require("../api/submit");
 
 test("parses URLs while ignoring blank lines, comments, and duplicates", () => {
   assert.deepEqual(
@@ -136,4 +137,39 @@ test("rejects unsafe Supabase table identifiers and hides key on network errors"
       return true;
     }
   );
+});
+
+test("protects the hosted submission endpoint with the dashboard password", async () => {
+  const originalPassword = process.env.APP_PASSWORD;
+  process.env.APP_PASSWORD = "strong-dashboard-password";
+  const response = {
+    headers: {},
+    setHeader(name, value) {
+      this.headers[name] = value;
+    },
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(body) {
+      this.body = body;
+      return this;
+    },
+  };
+
+  try {
+    await webHandler(
+      { method: "POST", headers: { "x-app-password": "wrong" }, body: {} },
+      response
+    );
+    assert.equal(response.statusCode, 401);
+    assert.deepEqual(response.body, { error: "Incorrect dashboard password." });
+    assert.equal(response.headers["Cache-Control"], "no-store");
+  } finally {
+    if (originalPassword === undefined) {
+      delete process.env.APP_PASSWORD;
+    } else {
+      process.env.APP_PASSWORD = originalPassword;
+    }
+  }
 });
