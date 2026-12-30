@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { submitBingUrls } = require("../src/bing");
+const { loadSupabaseUrls } = require("../src/supabase");
 const { parseUrls } = require("../src/urls");
 const { submitUrls } = require("../src/submit");
 
@@ -82,4 +83,57 @@ test("does not include the Bing API key in failed request results", async () => 
 
   assert.equal(results[0].success, false);
   assert.doesNotMatch(results[0].error, /test-bing-key/);
+});
+
+test("loads the configured URL column from Supabase with a read-only key", async () => {
+  let requestUrl;
+  let request;
+  const urls = await loadSupabaseUrls({
+    supabaseUrl: "https://project.supabase.co",
+    apiKey: "test-supabase-key",
+    table: "submitted_pages",
+    column: "page_url",
+    schema: "content",
+    fetchImpl: async (url, options) => {
+      requestUrl = new URL(url);
+      request = options;
+      return {
+        ok: true,
+        json: async () => [{ page_url: "https://example.com/a" }],
+      };
+    },
+  });
+
+  assert.equal(requestUrl.pathname, "/rest/v1/submitted_pages");
+  assert.equal(requestUrl.searchParams.get("select"), "page_url");
+  assert.equal(request.headers.apikey, "test-supabase-key");
+  assert.equal(request.headers["Accept-Profile"], "content");
+  assert.deepEqual(urls, ["https://example.com/a"]);
+});
+
+test("rejects unsafe Supabase table identifiers and hides key on network errors", async () => {
+  await assert.rejects(
+    () =>
+      loadSupabaseUrls({
+        supabaseUrl: "https://project.supabase.co",
+        apiKey: "test-supabase-key",
+        table: "urls?select=*",
+      }),
+    /simple table or column name/
+  );
+  await assert.rejects(
+    () =>
+      loadSupabaseUrls({
+        supabaseUrl: "https://project.supabase.co",
+        apiKey: "test-supabase-key",
+        fetchImpl: async () => {
+          throw new Error("failed for test-supabase-key");
+        },
+      }),
+    (error) => {
+      assert.equal(error.message, "Supabase URL request failed.");
+      assert.doesNotMatch(error.message, /test-supabase-key/);
+      return true;
+    }
+  );
 });

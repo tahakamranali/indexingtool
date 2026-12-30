@@ -1,20 +1,34 @@
 const fs = require("node:fs/promises");
 const { google } = require("googleapis");
 const { submitBingUrls } = require("./src/bing");
+const { loadSupabaseUrls } = require("./src/supabase");
 const { parseUrls } = require("./src/urls");
 const { submitUrls } = require("./src/submit");
 
 async function main() {
   const inputPath = process.argv[2] || "urls.txt";
+  const source = process.env.URL_SOURCE || "file";
   const provider = process.env.INDEXING_PROVIDER || "google";
+  if (!["file", "supabase"].includes(source)) {
+    throw new Error("URL_SOURCE must be file or supabase.");
+  }
   if (!["google", "bing"].includes(provider)) {
     throw new Error("INDEXING_PROVIDER must be google or bing.");
   }
 
-  const contents = await fs.readFile(inputPath, "utf8");
-  const urls = parseUrls(contents);
+  const rawUrls =
+    source === "supabase"
+      ? await loadSupabaseUrls({
+          supabaseUrl: process.env.SUPABASE_URL,
+          apiKey: process.env.SUPABASE_KEY,
+          table: process.env.SUPABASE_TABLE || "urls",
+          column: process.env.SUPABASE_URL_COLUMN || "url",
+          schema: process.env.SUPABASE_SCHEMA || "public",
+        })
+      : parseUrls(await fs.readFile(inputPath, "utf8"));
+  const urls = source === "supabase" ? parseUrls(rawUrls.join("\n")) : rawUrls;
   if (urls.length === 0) {
-    throw new Error(`No URLs found in ${inputPath}.`);
+    throw new Error(source === "supabase" ? "No URLs found in the Supabase table." : `No URLs found in ${inputPath}.`);
   }
 
   if (provider === "bing") {

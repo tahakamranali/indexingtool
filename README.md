@@ -37,16 +37,26 @@ The Bing key is sent to Bing's HTTPS API and is never printed by this tool. For 
 
 Copy `urls.txt.example` to `urls.txt` and replace its example URLs, one per line. Blank lines and lines beginning with `#` are ignored.
 
+To load URLs from Supabase instead, create a table with a text URL column (defaults: table `urls`, column `url`), then configure:
+
+```sh
+export URL_SOURCE=supabase
+export SUPABASE_URL="https://your-project.supabase.co"
+export SUPABASE_KEY="your-read-only-key"
+```
+
+Optional settings are `SUPABASE_TABLE`, `SUPABASE_URL_COLUMN`, and `SUPABASE_SCHEMA` (defaults to `public`). Use a key that has only the required read access through Row Level Security; do not use or expose a `service_role` key. For GitHub Actions, keep `SUPABASE_KEY` in repository Actions secrets.
+
 ## Run
 
 ```sh
 npm start
 ```
 
-Google is the default provider. To submit to Bing, set `INDEXING_PROVIDER=bing`:
+Google is the default provider. To submit to Bing, set `INDEXING_PROVIDER=bing`. For example, with URLs loaded from Supabase:
 
 ```sh
-INDEXING_PROVIDER=bing npm start
+URL_SOURCE=supabase INDEXING_PROVIDER=bing npm start
 ```
 
 An alternate input file can be passed as the first argument. Google submits `URL_UPDATED` notifications by default; set `URL_NOTIFICATION_TYPE=URL_DELETED` for removal notifications.
