@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { submitBingUrls } = require("../src/bing");
 const { parseUrls } = require("../src/urls");
 const { submitUrls } = require("../src/submit");
 
@@ -41,4 +42,44 @@ test("submits all URLs and records individual API failures", async () => {
     results.map(({ success }) => success),
     [true, false]
   );
+});
+
+test("sends Bing batch submissions with the supplied site and API key", async () => {
+  let requestUrl;
+  let request;
+  const results = await submitBingUrls(
+    ["https://example.com/a", "https://example.com/b"],
+    "https://example.com/",
+    "test-bing-key",
+    async (url, options) => {
+      requestUrl = new URL(url);
+      request = options;
+      return { ok: true, status: 200 };
+    }
+  );
+
+  assert.equal(requestUrl.pathname, "/webmaster/api.svc/json/SubmitUrlBatch");
+  assert.equal(requestUrl.searchParams.get("apikey"), "test-bing-key");
+  assert.deepEqual(JSON.parse(request.body), {
+    siteUrl: "https://example.com/",
+    urlList: ["https://example.com/a", "https://example.com/b"],
+  });
+  assert.deepEqual(
+    results.map(({ success }) => success),
+    [true, true]
+  );
+});
+
+test("does not include the Bing API key in failed request results", async () => {
+  const results = await submitBingUrls(
+    ["https://example.com/a"],
+    "https://example.com/",
+    "test-bing-key",
+    async () => {
+      throw new Error("request failed");
+    }
+  );
+
+  assert.equal(results[0].success, false);
+  assert.doesNotMatch(results[0].error, /test-bing-key/);
 });

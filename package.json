@@ -2,7 +2,7 @@
   "name": "indexingtool",
   "version": "1.0.0",
   "private": true,
-  "description": "Submit eligible URLs to the Google Indexing API",
+  "description": "Submit URLs to Google Indexing API or Bing Webmaster Tools",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",

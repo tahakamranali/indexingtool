@@ -1,10 +1,48 @@
 const fs = require("node:fs/promises");
 const { google } = require("googleapis");
+const { submitBingUrls } = require("./src/bing");
 const { parseUrls } = require("./src/urls");
 const { submitUrls } = require("./src/submit");
 
 async function main() {
   const inputPath = process.argv[2] || "urls.txt";
+  const provider = process.env.INDEXING_PROVIDER || "google";
+  if (!["google", "bing"].includes(provider)) {
+    throw new Error("INDEXING_PROVIDER must be google or bing.");
+  }
+
+  const contents = await fs.readFile(inputPath, "utf8");
+  const urls = parseUrls(contents);
+  if (urls.length === 0) {
+    throw new Error(`No URLs found in ${inputPath}.`);
+  }
+
+  if (provider === "bing") {
+    const apiKey = process.env.BING_WEBMASTER_API_KEY;
+    const siteUrl = process.env.BING_SITE_URL;
+    if (!apiKey) {
+      throw new Error("Set BING_WEBMASTER_API_KEY in your environment; do not commit it.");
+    }
+    if (!siteUrl) {
+      throw new Error("Set BING_SITE_URL to the site registered in Bing Webmaster Tools.");
+    }
+
+    const results = await submitBingUrls(urls, siteUrl, apiKey);
+    for (const result of results) {
+      if (result.success) {
+        console.log(`Submitted to Bing: ${result.url}`);
+      } else {
+        console.error(`Failed to submit to Bing: ${result.url} - ${result.error}`);
+      }
+    }
+    const successful = results.filter((result) => result.success).length;
+    console.log(`Bing finished: ${successful}/${results.length} URL(s) submitted successfully.`);
+    if (successful !== results.length) {
+      process.exitCode = 1;
+    }
+    return;
+  }
+
   const notificationType = process.env.URL_NOTIFICATION_TYPE || "URL_UPDATED";
   if (!["URL_UPDATED", "URL_DELETED"].includes(notificationType)) {
     throw new Error("URL_NOTIFICATION_TYPE must be URL_UPDATED or URL_DELETED.");
@@ -26,12 +64,6 @@ async function main() {
 
   if (credentials.type !== "service_account" || !credentials.client_email || !credentials.private_key) {
     throw new Error("The credential must be a complete Google service-account JSON object.");
-  }
-
-  const contents = await fs.readFile(inputPath, "utf8");
-  const urls = parseUrls(contents);
-  if (urls.length === 0) {
-    throw new Error(`No URLs found in ${inputPath}.`);
   }
 
   const auth = new google.auth.GoogleAuth({
