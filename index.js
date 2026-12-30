@@ -1,0 +1,54 @@
+const fs = require("node:fs/promises");
+const { google } = require("googleapis");
+const { parseUrls } = require("./src/urls");
+const { submitUrls } = require("./src/submit");
+
+async function main() {
+  const inputPath = process.argv[2] || "urls.txt";
+  const notificationType = process.env.URL_NOTIFICATION_TYPE || "URL_UPDATED";
+  if (!["URL_UPDATED", "URL_DELETED"].includes(notificationType)) {
+    throw new Error("URL_NOTIFICATION_TYPE must be URL_UPDATED or URL_DELETED.");
+  }
+
+  const credentialJson = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
+  if (!credentialJson) {
+    throw new Error(
+      "Set GOOGLE_SERVICE_ACCOUNT_JSON to your service-account JSON. Do not commit the credential."
+    );
+  }
+
+  let credentials;
+  try {
+    credentials = JSON.parse(credentialJson);
+  } catch {
+    throw new Error("GOOGLE_SERVICE_ACCOUNT_JSON is not valid JSON.");
+  }
+
+  if (credentials.type !== "service_account" || !credentials.client_email || !credentials.private_key) {
+    throw new Error("The credential must be a complete Google service-account JSON object.");
+  }
+
+  const contents = await fs.readFile(inputPath, "utf8");
+  const urls = parseUrls(contents);
+  if (urls.length === 0) {
+    throw new Error(`No URLs found in ${inputPath}.`);
+  }
+
+  const auth = new google.auth.GoogleAuth({
+    credentials,
+    scopes: ["https://www.googleapis.com/auth/indexing"],
+  });
+  const indexing = google.indexing({ version: "v3", auth });
+  const results = await submitUrls(indexing, urls, notificationType);
+  const successful = results.filter((result) => result.success).length;
+  console.log(`Finished: ${successful}/${results.length} URL(s) submitted successfully.`);
+
+  if (successful !== results.length) {
+    process.exitCode = 1;
+  }
+}
+
+main().catch((error) => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

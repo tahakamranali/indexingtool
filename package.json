@@ -1,0 +1,17 @@
+{
+  "name": "indexingtool",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Submit eligible URLs to the Google Indexing API",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "googleapis": "^191.0.0"
+  }
+}
